@@ -187,6 +187,7 @@ fun WordCard(
     onToggle: () -> Unit,
     onStar: () -> Unit,
     onRemove: (() -> Unit)?,
+    onLookup: (() -> Unit)? = null,
 ) {
     Row(
         Modifier
@@ -218,8 +219,13 @@ fun WordCard(
                     }
                     if (word.en.isNotBlank()) Text(word.en, color = Muted, fontSize = 14.sp)
                     if (meta != null) Text(meta, color = Muted, fontSize = 12.sp)
-                    if (onRemove != null) {
-                        TextButton(onClick = onRemove, contentPadding = PaddingValues(0.dp)) { Text("Remove from list") }
+                    Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                        if (onLookup != null) {
+                            TextButton(onClick = onLookup, contentPadding = PaddingValues(0.dp)) { Text("Full entry") }
+                        }
+                        if (onRemove != null) {
+                            TextButton(onClick = onRemove, contentPadding = PaddingValues(0.dp)) { Text("Remove") }
+                        }
                     }
                 }
             }

@@ -1,6 +1,14 @@
 package com.wordmargin.app
 
 import android.Manifest
+import android.speech.tts.TextToSpeech
+import java.util.Locale
+import androidx.compose.foundation.Canvas
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.geometry.CornerRadius
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.drawscope.Stroke
 import android.content.pm.PackageManager
 import android.util.Log
 import android.widget.Toast
@@ -71,7 +79,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
-private enum class Tab { SCAN, SAVED }
+private enum class Tab { SCAN, DICT, SAVED }
 
 @Composable
 fun WordMarginApp() {
@@ -89,6 +97,21 @@ fun WordMarginApp() {
     val scope = rememberCoroutineScope()
     val clipboard = LocalClipboardManager.current
     val snackbar = remember { SnackbarHostState() }
+    val dict = remember { DictState() }
+
+    // Pronunciation with the phone's built-in text-to-speech
+    var ttsReady by remember { mutableStateOf(false) }
+    val tts = remember {
+        TextToSpeech(activity) { status -> ttsReady = status == TextToSpeech.SUCCESS }
+    }
+    DisposableEffect(Unit) {
+        onDispose { tts.shutdown() }
+    }
+    fun speak(text: String) {
+        if (!ttsReady) return
+        tts.language = Locale.US
+        tts.speak(text, TextToSpeech.QUEUE_FLUSH, null, "wm")
+    }
 
     var hasCamera by remember {
         mutableStateOf(
@@ -170,6 +193,42 @@ fun WordMarginApp() {
                 }
             }
         )
+    }
+
+    fun lookup(raw: String) {
+        val q = raw.trim()
+        if (q.isEmpty()) return
+        tab = Tab.DICT
+        dict.query = q
+        if (settings.apiKey.isBlank()) {
+            showSettings = true
+            return
+        }
+        dict.error = null
+        dict.cache[q.lowercase()]?.let {
+            dict.entry = it
+            dict.addRecent(it.word.ifBlank { q })
+            return
+        }
+        dict.loading = true
+        scope.launch {
+            try {
+                val e = AiApi.lookup(settings.provider, settings.apiKey, settings.model, q)
+                val entry = if (e.word.isBlank()) e.copy(word = q) else e
+                dict.cache[q.lowercase()] = entry
+                dict.entry = entry
+                dict.addRecent(entry.word)
+            } catch (e: ApiException) {
+                dict.error = e.message
+            } catch (e: java.io.IOException) {
+                dict.error = "No internet, or the request timed out. Try again."
+            } catch (e: Exception) {
+                Log.e("WordMargin", "lookup", e)
+                dict.error = "Something went wrong: ${e.message}"
+            } finally {
+                dict.loading = false
+            }
+        }
     }
 
     fun removeSaved(s: SavedWord) {
@@ -316,7 +375,8 @@ fun WordMarginApp() {
                                                 onRemove = {
                                                     session.remove(pi, wi)
                                                     expanded = null
-                                                }
+                                                },
+                                                onLookup = { lookup(w.w) }
                                             )
                                         }
                                     }
@@ -325,13 +385,29 @@ fun WordMarginApp() {
                         }
                     }
 
+                    Tab.DICT -> {
+                        val entry = dict.entry
+                        DictionaryScreen(
+                            state = dict,
+                            saved = entry != null && store.isSaved(entry.toWord()),
+                            textScale = settings.textScale,
+                            canSpeak = ttsReady,
+                            modifier = Modifier.weight(1f),
+                            onSearch = { lookup(it) },
+                            onStar = { entry?.let { store.toggle(it.toWord(), null, "Dictionary") } },
+                            onSpeak = { speak(it) },
+                            onCopy = { copy(it) }
+                        )
+                    }
+
                     Tab.SAVED -> SavedScreen(
                         store = store,
                         textScale = settings.textScale,
                         modifier = Modifier.weight(1f),
                         onCards = { cards = it },
                         onCopy = { copy(it) },
-                        onRemove = { removeSaved(it) }
+                        onRemove = { removeSaved(it) },
+                        onLookup = { lookup(it) }
                     )
                 }
             }
@@ -375,40 +451,51 @@ private fun NavBar(tab: Tab, savedCount: Int, onTab: (Tab) -> Unit) {
         Modifier
             .fillMaxWidth()
             .background(Color(0xFF111113))
-            .padding(horizontal = 20.dp, vertical = 10.dp),
-        horizontalArrangement = Arrangement.spacedBy(12.dp)
+            .padding(horizontal = 12.dp, vertical = 8.dp),
+        horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        NavPill("Scan", tab == Tab.SCAN, Modifier.weight(1f), star = false) { onTab(Tab.SCAN) }
+        NavPill("Scan", Tab.SCAN, tab == Tab.SCAN, Modifier.weight(1f)) { onTab(Tab.SCAN) }
+        NavPill("Dictionary", Tab.DICT, tab == Tab.DICT, Modifier.weight(1f)) { onTab(Tab.DICT) }
         NavPill(
             if (savedCount > 0) "Saved · $savedCount" else "Saved",
-            tab == Tab.SAVED, Modifier.weight(1f), star = true
+            Tab.SAVED, tab == Tab.SAVED, Modifier.weight(1f)
         ) { onTab(Tab.SAVED) }
     }
 }
 
 @Composable
-private fun NavPill(label: String, selected: Boolean, modifier: Modifier, star: Boolean, onClick: () -> Unit) {
-    Row(
+private fun NavPill(label: String, kind: Tab, selected: Boolean, modifier: Modifier, onClick: () -> Unit) {
+    val tint = if (selected) (if (kind == Tab.SAVED) Gold else Accent) else Muted
+    Column(
         modifier
-            .height(50.dp)
-            .clip(RoundedCornerShape(25.dp))
-            .background(if (selected) Accent.copy(alpha = 0.16f) else Color.Transparent)
-            .clickable(onClick = onClick),
-        horizontalArrangement = Arrangement.Center,
-        verticalAlignment = Alignment.CenterVertically
+            .clip(RoundedCornerShape(18.dp))
+            .background(if (selected) Accent.copy(alpha = 0.14f) else Color.Transparent)
+            .clickable(onClick = onClick)
+            .padding(vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
-        Icon(
-            if (star) Icons.Default.Star else Icons.Default.Search,
-            contentDescription = null,
-            tint = if (selected) (if (star) Gold else Accent) else Muted,
-            modifier = Modifier.size(20.dp)
-        )
-        Spacer(Modifier.width(8.dp))
+        when (kind) {
+            Tab.SCAN -> Canvas(Modifier.size(22.dp)) {
+                val w = size.width
+                val h = size.height
+                val sw = w * 0.09f
+                drawRoundRect(
+                    tint, Offset(w * 0.06f, h * 0.26f), Size(w * 0.88f, h * 0.6f),
+                    CornerRadius(w * 0.12f), style = Stroke(sw)
+                )
+                drawRect(tint, Offset(w * 0.34f, h * 0.14f), Size(w * 0.32f, h * 0.14f))
+                drawCircle(tint, radius = w * 0.17f, center = Offset(w * 0.5f, h * 0.56f), style = Stroke(sw))
+            }
+            Tab.DICT -> Icon(Icons.Default.Search, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+            Tab.SAVED -> Icon(Icons.Default.Star, contentDescription = null, tint = tint, modifier = Modifier.size(22.dp))
+        }
         Text(
             label,
             color = if (selected) Ink else Muted,
             fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Normal,
-            fontSize = 15.sp
+            fontSize = 13.sp,
+            maxLines = 1
         )
     }
 }
@@ -421,6 +508,7 @@ private fun SavedScreen(
     onCards: (List<Word>) -> Unit,
     onCopy: (String) -> Unit,
     onRemove: (SavedWord) -> Unit,
+    onLookup: (String) -> Unit,
 ) {
     var query by remember { mutableStateOf("") }
     var open by remember { mutableStateOf<String?>(null) }
@@ -484,7 +572,8 @@ private fun SavedScreen(
                             meta = s.meta,
                             onToggle = { open = if (open == key) null else key },
                             onStar = { onRemove(s) },
-                            onRemove = null
+                            onRemove = null,
+                            onLookup = { onLookup(s.w) }
                         )
                     }
                 }

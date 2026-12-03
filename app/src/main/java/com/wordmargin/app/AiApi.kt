@@ -34,6 +34,13 @@ Use "page": null when no number is visible.
 
 object AiApi {
     suspend fun extract(provider: Provider, apiKey: String, model: String, jpeg: ByteArray, prompt: String): List<PageWords> =
+        parse(ask(provider, apiKey, model, jpeg, prompt))
+
+    suspend fun lookup(provider: Provider, apiKey: String, model: String, query: String): DictEntry =
+        parseEntry(ask(provider, apiKey, model, null, dictionaryPrompt(query)))
+
+    /** Sends a prompt (with an optional photo) and returns the model's text reply. */
+    private suspend fun ask(provider: Provider, apiKey: String, model: String, jpeg: ByteArray?, prompt: String): String =
         when (provider) {
             Provider.CLAUDE -> claude(apiKey, model, jpeg, prompt)
             Provider.OPENAI -> openAiCompatible(
@@ -63,13 +70,15 @@ object AiApi {
     }
 
     private suspend fun openAiCompatible(
-        url: String, name: String, apiKey: String, model: String, jpeg: ByteArray, prompt: String,
+        url: String, name: String, apiKey: String, model: String, jpeg: ByteArray?, prompt: String,
         tokenField: String, maxTokens: Int,
-    ): List<PageWords> = withContext(Dispatchers.IO) {
-        val dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP)
+    ): String = withContext(Dispatchers.IO) {
         val content = JSONArray()
-            .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", dataUrl)))
-            .put(JSONObject().put("type", "text").put("text", prompt))
+        if (jpeg != null) {
+            val dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP)
+            content.put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", dataUrl)))
+        }
+        content.put(JSONObject().put("type", "text").put("text", prompt))
         val body = JSONObject()
             .put("model", model)
             .put(tokenField, maxTokens)
@@ -91,29 +100,34 @@ object AiApi {
             val choice = JSONObject(raw).getJSONArray("choices").getJSONObject(0)
             val text = choice.getJSONObject("message").optString("content")
             if (text.isBlank()) throw ApiException("$name sent an empty reply. Try again.")
-            parse(text)
+            text
         } finally {
             conn.disconnect()
         }
     }
 
-    private suspend fun claude(apiKey: String, model: String, jpeg: ByteArray, prompt: String): List<PageWords> =
+    private suspend fun claude(apiKey: String, model: String, jpeg: ByteArray?, prompt: String): String =
         withContext(Dispatchers.IO) {
-            val image = JSONObject()
-                .put("type", "image")
-                .put(
-                    "source", JSONObject()
-                        .put("type", "base64")
-                        .put("media_type", "image/jpeg")
-                        .put("data", Base64.encodeToString(jpeg, Base64.NO_WRAP))
+            val parts = JSONArray()
+            if (jpeg != null) {
+                parts.put(
+                    JSONObject()
+                        .put("type", "image")
+                        .put(
+                            "source", JSONObject()
+                                .put("type", "base64")
+                                .put("media_type", "image/jpeg")
+                                .put("data", Base64.encodeToString(jpeg, Base64.NO_WRAP))
+                        )
                 )
-            val text = JSONObject().put("type", "text").put("text", prompt)
+            }
+            parts.put(JSONObject().put("type", "text").put("text", prompt))
             val body = JSONObject()
                 .put("model", model)
                 .put("max_tokens", 4096)
                 .put(
                     "messages", JSONArray().put(
-                        JSONObject().put("role", "user").put("content", JSONArray().put(image).put(text))
+                        JSONObject().put("role", "user").put("content", parts)
                     )
                 )
 
@@ -138,7 +152,7 @@ object AiApi {
                     val c = content.getJSONObject(i)
                     if (c.optString("type") == "text") sb.append(c.optString("text"))
                 }
-                parse(sb.toString())
+                sb.toString()
             } finally {
                 conn.disconnect()
             }
