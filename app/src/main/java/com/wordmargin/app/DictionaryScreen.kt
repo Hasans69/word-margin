@@ -28,6 +28,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -109,7 +110,9 @@ fun DictionaryScreen(
     saved: Boolean,
     textScale: Float,
     canSpeak: Boolean,
+    bubbleOn: Boolean,
     modifier: Modifier,
+    onBubble: () -> Unit,
     onSearch: (String) -> Unit,
     onStar: () -> Unit,
     onSpeak: (String) -> Unit,
@@ -179,13 +182,45 @@ fun DictionaryScreen(
                             "definitions, examples, synonyms and pronunciation. Tap ★ to save it."
                     )
                 }
+
+                // Use the dictionary inside other apps
+                Column(
+                    Modifier
+                        .fillMaxWidth()
+                        .padding(top = 18.dp)
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(Card)
+                        .padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Text("Use it in any app", fontFamily = FontFamily.Serif, fontSize = 18.sp, color = Ink)
+                    Text(
+                        "Long-press a word in Chrome, a reader or any app, then pick “Word Margin” from the menu " +
+                            "(look under ⋮ if you don't see it).",
+                        color = Muted, fontSize = 14.sp, lineHeight = 20.sp
+                    )
+                    Row(
+                        Modifier.fillMaxWidth().clickable(onClick = onBubble),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(Modifier.weight(1f)) {
+                            Text("Floating bubble", color = Ink, fontSize = 16.sp)
+                            Text(
+                                "Copy a word anywhere, then tap the bubble. Drag it to the bottom of the screen to close it.",
+                                color = Muted, fontSize = 13.sp, lineHeight = 18.sp
+                            )
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Switch(checked = bubbleOn, onCheckedChange = { onBubble() })
+                    }
+                }
             }
         }
     }
 }
 
 @Composable
-private fun EntryCard(
+fun EntryCard(
     e: DictEntry,
     saved: Boolean,
     canSpeak: Boolean,

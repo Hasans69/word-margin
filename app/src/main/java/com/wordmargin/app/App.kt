@@ -1,6 +1,10 @@
 package com.wordmargin.app
 
 import android.Manifest
+import android.content.Intent
+import android.net.Uri
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
 import android.speech.tts.TextToSpeech
 import java.util.Locale
 import androidx.compose.foundation.Canvas
@@ -98,6 +102,47 @@ fun WordMarginApp() {
     val clipboard = LocalClipboardManager.current
     val snackbar = remember { SnackbarHostState() }
     val dict = remember { DictState() }
+
+    // Floating bubble on/off. After the user grants "Display over other apps" we turn it on when they come back.
+    var bubbleOn by remember { mutableStateOf(BubbleService.running) }
+    var pendingBubble by remember { mutableStateOf(false) }
+    DisposableEffect(Unit) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                store.reload()
+                bubbleOn = BubbleService.running
+                if (pendingBubble && android.provider.Settings.canDrawOverlays(activity)) {
+                    pendingBubble = false
+                    BubbleService.start(activity)
+                    bubbleOn = true
+                }
+            }
+        }
+        activity.lifecycle.addObserver(observer)
+        onDispose { activity.lifecycle.removeObserver(observer) }
+    }
+    fun toggleBubble() {
+        when {
+            bubbleOn -> {
+                BubbleService.stop(activity)
+                bubbleOn = false
+            }
+            android.provider.Settings.canDrawOverlays(activity) -> {
+                BubbleService.start(activity)
+                bubbleOn = true
+            }
+            else -> {
+                pendingBubble = true
+                Toast.makeText(activity, "Allow Word Margin, then come back", Toast.LENGTH_LONG).show()
+                activity.startActivity(
+                    Intent(
+                        android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                        Uri.parse("package:${activity.packageName}")
+                    )
+                )
+            }
+        }
+    }
 
     // Pronunciation with the phone's built-in text-to-speech
     var ttsReady by remember { mutableStateOf(false) }
@@ -396,7 +441,9 @@ fun WordMarginApp() {
                             saved = entry != null && store.isSaved(entry.toWord()),
                             textScale = settings.textScale,
                             canSpeak = ttsReady,
+                            bubbleOn = bubbleOn,
                             modifier = Modifier.weight(1f),
+                            onBubble = { toggleBubble() },
                             onSearch = { lookup(it) },
                             onStar = { entry?.let { store.toggle(it.toWord(), null, "Dictionary") } },
                             onSpeak = { speak(it) },

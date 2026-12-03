@@ -25,6 +25,12 @@ class SavedStore(context: Context) {
     val items = mutableStateListOf<SavedWord>()
 
     init {
+        reload()
+    }
+
+    /** Reads the saved list again (the pop-up dictionary may have added words). */
+    fun reload() {
+        items.clear()
         runCatching {
             val a = JSONArray(sp.getString("items", "[]") ?: "[]")
             for (i in 0 until a.length()) {

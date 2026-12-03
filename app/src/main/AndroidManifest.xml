@@ -4,6 +4,10 @@
     <uses-feature android:name="android.hardware.camera" android:required="false" />
     <uses-permission android:name="android.permission.CAMERA" />
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- Floating dictionary bubble -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
 
     <!-- Lets the app find the phone's text-to-speech engine for pronunciation (Android 11+) -->
     <queries>
@@ -27,5 +31,31 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
+
+        <!-- Pop-up dictionary: opened from the long-press text menu in any app, or from the bubble -->
+        <activity
+            android:name=".PopupActivity"
+            android:exported="true"
+            android:label="Word Margin"
+            android:theme="@style/Theme.WordMargin.Popup"
+            android:launchMode="singleTask"
+            android:taskAffinity="com.wordmargin.app.popup"
+            android:excludeFromRecents="true"
+            android:windowSoftInputMode="adjustResize">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+
+        <service
+            android:name=".BubbleService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="Floating dictionary bubble the user turns on" />
+        </service>
     </application>
 </manifest>
