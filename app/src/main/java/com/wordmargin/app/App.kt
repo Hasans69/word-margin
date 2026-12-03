@@ -56,6 +56,7 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,6 +72,10 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
+import androidx.compose.material3.Slider
+import kotlin.math.roundToInt
 import androidx.compose.ui.platform.LocalUriHandler
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.SpanStyle
@@ -305,7 +310,11 @@ fun WordMarginApp() {
                 }
             }
 
-            // Word list
+            // Word list, drawn at the chosen text size
+            val baseDensity = LocalDensity.current
+            CompositionLocalProvider(
+                LocalDensity provides Density(baseDensity.density, baseDensity.fontScale * settings.textScale)
+            ) {
             LazyColumn(
                 Modifier.fillMaxWidth().weight(if (cameraOpen) 0.5f else 1f),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp)
@@ -348,6 +357,7 @@ fun WordMarginApp() {
                     }
                 }
             }
+            }
         }
     }
 
@@ -363,7 +373,7 @@ fun WordMarginApp() {
         )
     }
     if (showCards) {
-        Flashcards(session.pages.flatMap { it.words }) { showCards = false }
+        Flashcards(session.pages.flatMap { it.words }, settings.textScale) { showCards = false }
     }
     if (confirmClear) {
         AlertDialog(
@@ -487,6 +497,7 @@ private fun SettingsDialog(initial: Settings, onSave: (Settings) -> Unit, onDism
     var level by remember { mutableStateOf(initial.level) }
     var book by remember { mutableStateOf(initial.book) }
     var skip by remember { mutableStateOf(initial.autoSkip) }
+    var scale by remember { mutableStateOf(initial.textScale) }
     var showKey by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
 
@@ -503,6 +514,7 @@ private fun SettingsDialog(initial: Settings, onSave: (Settings) -> Unit, onDism
                         level = level,
                         book = book.trim(),
                         autoSkip = skip,
+                        textScale = scale,
                     )
                 )
             }) { Text("Save") }
@@ -553,6 +565,28 @@ private fun SettingsDialog(initial: Settings, onSave: (Settings) -> Unit, onDism
                     modifier = Modifier.fillMaxWidth()
                 )
 
+                Text(
+                    "Word text size: ${(scale * 100).roundToInt()}%",
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+                Slider(
+                    value = scale,
+                    onValueChange = { scale = (it * 20).roundToInt() / 20f },
+                    valueRange = 0.6f..1.4f,
+                    steps = 15
+                )
+                Text(
+                    buildAnnotatedString {
+                        withStyle(SpanStyle(fontFamily = FontFamily.Serif)) { append("comely") }
+                        withStyle(SpanStyle(color = Muted)) { append("  —  ") }
+                        append("সুদর্শন")
+                    },
+                    fontSize = (19 * scale).sp,
+                    lineHeight = (27 * scale).sp,
+                    color = Ink
+                )
+
                 Text("Which words", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
                 Level.entries.forEach { l -> Choice(l.label, level == l) { level = l } }
 
@@ -577,11 +611,15 @@ private fun SettingsDialog(initial: Settings, onSave: (Settings) -> Unit, onDism
 }
 
 @Composable
-private fun Flashcards(all: List<Word>, onClose: () -> Unit) {
+private fun Flashcards(all: List<Word>, textScale: Float, onClose: () -> Unit) {
     val deck = remember { all.shuffled().toMutableStateList() }
     var shown by remember { mutableStateOf(false) }
 
     Dialog(onDismissRequest = onClose, properties = DialogProperties(usePlatformDefaultWidth = false)) {
+        val baseDensity = LocalDensity.current
+        CompositionLocalProvider(
+            LocalDensity provides Density(baseDensity.density, baseDensity.fontScale * textScale)
+        ) {
         Surface(Modifier.fillMaxSize(), color = Ground) {
             Column(Modifier.fillMaxSize().padding(20.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
@@ -638,6 +676,7 @@ private fun Flashcards(all: List<Word>, onClose: () -> Unit) {
                     ) { Text("Got it") }
                 }
             }
+        }
         }
     }
 }
