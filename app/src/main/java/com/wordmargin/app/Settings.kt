@@ -59,6 +59,7 @@ data class Settings(
     val book: String,
     val autoSkip: Boolean,
     val textScale: Float,
+    val compact: Boolean,
 ) {
     val apiKey: String get() = keys[provider].orEmpty()
     val model: String get() = models[provider]?.takeIf { it.isNotBlank() } ?: provider.defaultModel
@@ -86,6 +87,7 @@ class Prefs(context: Context) {
             book = sp.getString("book", "") ?: "",
             autoSkip = sp.getBoolean("skip", true),
             textScale = sp.getFloat("text_scale", 0.85f),
+            compact = sp.getBoolean("compact", true),
         )
     }
 
@@ -96,6 +98,7 @@ class Prefs(context: Context) {
             .putString("book", s.book)
             .putBoolean("skip", s.autoSkip)
             .putFloat("text_scale", s.textScale)
+            .putBoolean("compact", s.compact)
         Provider.entries.forEach { p ->
             e.putString("key_${p.name}", s.keys[p].orEmpty())
             e.putString("model_${p.name}", s.models[p] ?: p.defaultModel)

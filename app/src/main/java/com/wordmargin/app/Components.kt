@@ -43,6 +43,9 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -145,14 +148,14 @@ fun EmptyState(title: String, body: String, modifier: Modifier = Modifier) {
 @Composable
 fun TopBar(subtitle: String, actions: @Composable RowScope.() -> Unit) {
     Row(
-        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 12.dp, bottom = 8.dp),
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 4.dp, top = 6.dp, bottom = 4.dp),
         verticalAlignment = Alignment.CenterVertically
     ) {
-        LogoMark(38.dp)
+        LogoMark(30.dp)
         Spacer(Modifier.width(12.dp))
         Column(Modifier.weight(1f)) {
-            Text("Word Margin", fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = Ink)
-            Text(subtitle, color = Muted, fontSize = 12.sp)
+            Text("Word Margin", fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold, fontSize = 19.sp, color = Ink)
+            Text(subtitle, color = Muted, fontSize = 11.sp)
         }
         actions()
     }
@@ -273,4 +276,108 @@ fun Shutter(enabled: Boolean, busy: Boolean, onClick: () -> Unit) {
             .clip(CircleShape)
             .background(if (enabled) Color.White else Color.Gray)
     )
+}
+
+/** Simple "Page 489" heading for the compact list. */
+@Composable
+fun CompactPageHeader(page: Int?, count: Int) {
+    Row(Modifier.fillMaxWidth().padding(top = 16.dp, bottom = 2.dp), verticalAlignment = Alignment.Bottom) {
+        Text(
+            "Page " + (page?.toString() ?: "?"),
+            fontFamily = FontFamily.Serif, fontWeight = FontWeight.SemiBold, fontSize = 22.sp, color = Ink
+        )
+        Spacer(Modifier.weight(1f))
+        Text("$count", color = Muted, fontSize = 12.sp, modifier = Modifier.padding(bottom = 3.dp))
+    }
+}
+
+/** One line per word: "baying — কুকুরের গলা ছেড়ে ডাকা". Tap for the sentence, star, dictionary. */
+@Composable
+fun CompactWordRow(
+    word: Word,
+    starred: Boolean,
+    open: Boolean,
+    meta: String?,
+    onToggle: () -> Unit,
+    onStar: () -> Unit,
+    onRemove: (() -> Unit)?,
+    onLookup: (() -> Unit)? = null,
+) {
+    Column(
+        Modifier
+            .fillMaxWidth()
+            .clickable(onClick = onToggle)
+            .padding(vertical = 2.dp)
+    ) {
+        Row {
+            Text(
+                buildAnnotatedString {
+                    withStyle(SpanStyle(fontFamily = FontFamily.Serif, color = if (open) Accent else Ink)) {
+                        append(word.w)
+                    }
+                    withStyle(SpanStyle(color = Muted)) { append(" — ") }
+                    append(word.bn)
+                },
+                fontSize = 19.sp,
+                lineHeight = 26.sp,
+                color = Ink,
+                modifier = Modifier.weight(1f)
+            )
+            if (starred) {
+                Icon(
+                    Icons.Default.Star, contentDescription = "Saved", tint = Gold,
+                    modifier = Modifier.padding(start = 6.dp, top = 4.dp).size(16.dp)
+                )
+            }
+        }
+        AnimatedVisibility(
+            visible = open,
+            enter = fadeIn() + expandVertically(),
+            exit = fadeOut() + shrinkVertically()
+        ) {
+            Column(
+                Modifier
+                    .fillMaxWidth()
+                    .padding(top = 6.dp, bottom = 8.dp)
+                    .clip(RoundedCornerShape(12.dp))
+                    .background(Card)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalArrangement = Arrangement.spacedBy(4.dp)
+            ) {
+                if (word.ctx.isNotBlank()) {
+                    Text("“${word.ctx}”", fontFamily = FontFamily.Serif, fontStyle = FontStyle.Italic, fontSize = 15.sp, color = Ink)
+                }
+                if (word.en.isNotBlank()) Text(word.en, color = Muted, fontSize = 14.sp)
+                if (meta != null) Text(meta, color = Muted, fontSize = 12.sp)
+                Row(horizontalArrangement = Arrangement.spacedBy(16.dp)) {
+                    TextButton(onClick = onStar, contentPadding = PaddingValues(0.dp)) {
+                        Text(if (starred) "★ Saved" else "☆ Save", color = if (starred) Gold else Accent)
+                    }
+                    if (onLookup != null) {
+                        TextButton(onClick = onLookup, contentPadding = PaddingValues(0.dp)) { Text("Full entry") }
+                    }
+                    if (onRemove != null) {
+                        TextButton(onClick = onRemove, contentPadding = PaddingValues(0.dp)) { Text("Remove") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** Picks the compact row or the card, depending on Settings. */
+@Composable
+fun WordItem(
+    compact: Boolean,
+    word: Word,
+    starred: Boolean,
+    open: Boolean,
+    meta: String?,
+    onToggle: () -> Unit,
+    onStar: () -> Unit,
+    onRemove: (() -> Unit)?,
+    onLookup: (() -> Unit)? = null,
+) {
+    if (compact) CompactWordRow(word, starred, open, meta, onToggle, onStar, onRemove, onLookup)
+    else WordCard(word, starred, open, meta, onToggle, onStar, onRemove, onLookup)
 }

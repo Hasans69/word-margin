@@ -120,6 +120,7 @@ fun SettingsDialog(initial: Settings, onSave: (Settings) -> Unit, onDismiss: () 
     var book by remember { mutableStateOf(initial.book) }
     var skip by remember { mutableStateOf(initial.autoSkip) }
     var scale by remember { mutableStateOf(initial.textScale) }
+    var compact by remember { mutableStateOf(initial.compact) }
     var showKey by remember { mutableStateOf(false) }
     val uri = LocalUriHandler.current
 
@@ -137,6 +138,7 @@ fun SettingsDialog(initial: Settings, onSave: (Settings) -> Unit, onDismiss: () 
                         book = book.trim(),
                         autoSkip = skip,
                         textScale = scale,
+                        compact = compact,
                     )
                 )
             }) { Text("Save") }
@@ -186,6 +188,10 @@ fun SettingsDialog(initial: Settings, onSave: (Settings) -> Unit, onDismiss: () 
                     singleLine = true,
                     modifier = Modifier.fillMaxWidth()
                 )
+
+                Text("Word list style", style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 8.dp))
+                Choice("Compact: one line per word, like a notebook", compact) { compact = true }
+                Choice("Cards: bigger, with a star on each word", !compact) { compact = false }
 
                 Text(
                     "Word text size: ${(scale * 100).roundToInt()}%",

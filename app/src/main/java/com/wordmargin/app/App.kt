@@ -301,14 +301,14 @@ fun WordMarginApp() {
                             ) {
                                 Button(
                                     onClick = { openCamera() },
-                                    modifier = Modifier.weight(1f).height(60.dp),
-                                    shape = RoundedCornerShape(18.dp)
-                                ) { Text("Open camera", fontSize = 17.sp, fontWeight = FontWeight.SemiBold) }
+                                    modifier = Modifier.weight(1f).height(48.dp),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) { Text("Open camera", fontSize = 16.sp, fontWeight = FontWeight.SemiBold) }
                                 OutlinedButton(
                                     onClick = { openGallery() },
-                                    modifier = Modifier.weight(1f).height(60.dp),
-                                    shape = RoundedCornerShape(18.dp)
-                                ) { Text("Gallery", fontSize = 17.sp) }
+                                    modifier = Modifier.weight(1f).height(48.dp),
+                                    shape = RoundedCornerShape(14.dp)
+                                ) { Text("Gallery", fontSize = 16.sp) }
                             }
                         }
 
@@ -360,12 +360,16 @@ fun WordMarginApp() {
                                     }
                                 }
                                 session.pages.forEachIndexed { pi, p ->
-                                    item { PageHeader(p.page, p.words.size) }
+                                    item {
+                                        if (settings.compact) CompactPageHeader(p.page, p.words.size)
+                                        else PageHeader(p.page, p.words.size)
+                                    }
                                     p.words.forEachIndexed { wi, w ->
                                         item {
                                             val key = "$pi:$wi"
                                             val open = expanded == key
-                                            WordCard(
+                                            WordItem(
+                                                compact = settings.compact,
                                                 word = w,
                                                 starred = store.isSaved(w),
                                                 open = open,
@@ -403,6 +407,7 @@ fun WordMarginApp() {
                     Tab.SAVED -> SavedScreen(
                         store = store,
                         textScale = settings.textScale,
+                        compact = settings.compact,
                         modifier = Modifier.weight(1f),
                         onCards = { cards = it },
                         onCopy = { copy(it) },
@@ -451,7 +456,7 @@ private fun NavBar(tab: Tab, savedCount: Int, onTab: (Tab) -> Unit) {
         Modifier
             .fillMaxWidth()
             .background(Color(0xFF111113))
-            .padding(horizontal = 12.dp, vertical = 8.dp),
+            .padding(horizontal = 12.dp, vertical = 4.dp),
         horizontalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         NavPill("Scan", Tab.SCAN, tab == Tab.SCAN, Modifier.weight(1f)) { onTab(Tab.SCAN) }
@@ -471,7 +476,7 @@ private fun NavPill(label: String, kind: Tab, selected: Boolean, modifier: Modif
             .clip(RoundedCornerShape(18.dp))
             .background(if (selected) Accent.copy(alpha = 0.14f) else Color.Transparent)
             .clickable(onClick = onClick)
-            .padding(vertical = 8.dp),
+            .padding(vertical = 6.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(3.dp)
     ) {
@@ -504,6 +509,7 @@ private fun NavPill(label: String, kind: Tab, selected: Boolean, modifier: Modif
 private fun SavedScreen(
     store: SavedStore,
     textScale: Float,
+    compact: Boolean,
     modifier: Modifier,
     onCards: (List<Word>) -> Unit,
     onCopy: (String) -> Unit,
@@ -565,7 +571,8 @@ private fun SavedScreen(
                     }
                     items(list, key = { "${it.time}:${it.w}" }) { s ->
                         val key = "${s.time}:${s.w}"
-                        WordCard(
+                        WordItem(
+                            compact = compact,
                             word = s.toWord(),
                             starred = true,
                             open = open == key,
