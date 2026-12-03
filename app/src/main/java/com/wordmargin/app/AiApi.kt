@@ -32,8 +32,72 @@ Use "page": null when no number is visible.
 """.trim()
 }
 
-object ClaudeApi {
-    suspend fun extract(apiKey: String, model: String, jpeg: ByteArray, prompt: String): List<PageWords> =
+object AiApi {
+    suspend fun extract(provider: Provider, apiKey: String, model: String, jpeg: ByteArray, prompt: String): List<PageWords> =
+        when (provider) {
+            Provider.CLAUDE -> claude(apiKey, model, jpeg, prompt)
+            Provider.OPENAI -> openAiCompatible(
+                "https://api.openai.com/v1/chat/completions", "ChatGPT", apiKey, model, jpeg, prompt,
+                tokenField = "max_completion_tokens", maxTokens = 16000
+            )
+            Provider.DEEPSEEK -> openAiCompatible(
+                "https://api.deepseek.com/chat/completions", "DeepSeek", apiKey, model, jpeg, prompt,
+                tokenField = "max_tokens", maxTokens = 8000
+            )
+        }
+
+    private fun httpError(code: Int, raw: String, name: String): ApiException {
+        val msg = runCatching { JSONObject(raw).getJSONObject("error").getString("message") }
+            .getOrDefault(raw.take(200))
+        return ApiException(
+            when (code) {
+                401 -> "Your $name API key is wrong or was deleted. Check it in Settings."
+                402 -> "Your $name account is out of credit. Add some on their website."
+                403 -> "$name refused the request: $msg"
+                404 -> "$name doesn't know that model name. Check it in Settings. ($msg)"
+                429 -> "$name: too many requests or no credit left. $msg"
+                500, 502, 503, 529 -> "$name is busy. Try again in a moment."
+                else -> "$name error $code: $msg"
+            }
+        )
+    }
+
+    private suspend fun openAiCompatible(
+        url: String, name: String, apiKey: String, model: String, jpeg: ByteArray, prompt: String,
+        tokenField: String, maxTokens: Int,
+    ): List<PageWords> = withContext(Dispatchers.IO) {
+        val dataUrl = "data:image/jpeg;base64," + Base64.encodeToString(jpeg, Base64.NO_WRAP)
+        val content = JSONArray()
+            .put(JSONObject().put("type", "image_url").put("image_url", JSONObject().put("url", dataUrl)))
+            .put(JSONObject().put("type", "text").put("text", prompt))
+        val body = JSONObject()
+            .put("model", model)
+            .put(tokenField, maxTokens)
+            .put("messages", JSONArray().put(JSONObject().put("role", "user").put("content", content)))
+        val conn = (URL(url).openConnection() as HttpURLConnection).apply {
+            requestMethod = "POST"
+            doOutput = true
+            connectTimeout = 30_000
+            readTimeout = 180_000
+            setRequestProperty("content-type", "application/json")
+            setRequestProperty("authorization", "Bearer $apiKey")
+        }
+        try {
+            conn.outputStream.use { it.write(body.toString().toByteArray(Charsets.UTF_8)) }
+            val code = conn.responseCode
+            val stream = if (code in 200..299) conn.inputStream else conn.errorStream
+            val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
+            if (code !in 200..299) throw httpError(code, raw, name)
+            val choice = JSONObject(raw).getJSONArray("choices").getJSONObject(0)
+            val text = choice.getJSONObject("message").optString("content")
+            if (text.isBlank()) throw ApiException("$name sent an empty reply. Try again.")
+            parse(text)
+        } finally {
+            conn.disconnect()
+        }
+    }
+
+    private suspend fun claude(apiKey: String, model: String, jpeg: ByteArray, prompt: String): List<PageWords> =
         withContext(Dispatchers.IO) {
             val image = JSONObject()
                 .put("type", "image")
@@ -67,19 +131,7 @@ object ClaudeApi {
                 val code = conn.responseCode
                 val stream = if (code in 200..299) conn.inputStream else conn.errorStream
                 val raw = stream?.bufferedReader(Charsets.UTF_8)?.use { it.readText() } ?: ""
-                if (code !in 200..299) {
-                    val msg = runCatching { JSONObject(raw).getJSONObject("error").getString("message") }
-                        .getOrDefault(raw.take(200))
-                    throw ApiException(
-                        when (code) {
-                            401 -> "Your API key is wrong or was deleted. Check it in Settings."
-                            402, 403 -> "API account problem: $msg"
-                            429 -> "Too many requests right now. Wait a minute and try again."
-                            500, 502, 503, 529 -> "Claude is busy. Try again in a moment."
-                            else -> "Error $code: $msg"
-                        }
-                    )
-                }
+                if (code !in 200..299) throw httpError(code, raw, "Claude")
                 val content = JSONObject(raw).getJSONArray("content")
                 val sb = StringBuilder()
                 for (i in 0 until content.length()) {

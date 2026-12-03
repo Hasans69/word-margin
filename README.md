@@ -1,7 +1,7 @@
 # Word Margin (Android)
 
 Point your phone at a book page, tap the shutter, and get the page's hard words
-with short Bengali meanings, grouped by page number. Uses your own Claude API key.
+with short Bengali meanings, grouped by page number. Works with your own Claude, ChatGPT (OpenAI) or DeepSeek API key.
 
 ## Features
 - Live camera view inside the app: one tap per page, no camera app
