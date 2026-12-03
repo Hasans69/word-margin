@@ -99,7 +99,7 @@ fun WordMarginApp() {
     var showSettings by remember { mutableStateOf(settings.apiKey.isBlank()) }
     var showCards by remember { mutableStateOf(false) }
     var confirmClear by remember { mutableStateOf(false) }
-    var cameraOpen by remember { mutableStateOf(true) }
+    var cameraOpen by remember { mutableStateOf(false) }
     var expanded by remember { mutableStateOf<String?>(null) }
     val session = remember { Session() }
     val scope = rememberCoroutineScope()
@@ -111,11 +111,14 @@ fun WordMarginApp() {
                 PackageManager.PERMISSION_GRANTED
         )
     }
-    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) {
-        hasCamera = it
+    val permission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        hasCamera = granted
+        if (granted) cameraOpen = true
+        else session.error = "Camera permission wasn't given. You can still use Gallery."
     }
-    LaunchedEffect(Unit) {
-        if (!hasCamera) permission.launch(Manifest.permission.CAMERA)
+
+    fun openCamera() {
+        if (hasCamera) cameraOpen = true else permission.launch(Manifest.permission.CAMERA)
     }
 
     fun process(load: () -> ByteArray) {
@@ -193,11 +196,11 @@ fun WordMarginApp() {
                     color = Ink
                 )
                 Spacer(Modifier.weight(1f))
-                TextButton(onClick = {
-                    cameraOpen = !cameraOpen
-                    torch = false
-                }) {
-                    Text(if (cameraOpen) "Hide camera" else "Camera")
+                if (cameraOpen) {
+                    TextButton(onClick = {
+                        cameraOpen = false
+                        torch = false
+                    }) { Text("Close camera") }
                 }
                 IconButton(onClick = { showSettings = true }) {
                     Icon(Icons.Default.Settings, contentDescription = "Settings", tint = Ink)
@@ -246,6 +249,27 @@ fun WordMarginApp() {
                 }
             }
 
+            // Buttons shown while the camera is closed
+            if (!cameraOpen) {
+                Row(
+                    Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    Button(
+                        onClick = { openCamera() },
+                        modifier = Modifier.weight(1f).height(56.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    ) { Text("Open camera", fontSize = 17.sp) }
+                    OutlinedButton(
+                        onClick = {
+                            gallery.launch(PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.ImageOnly))
+                        },
+                        modifier = Modifier.weight(1f).height(56.dp),
+                        shape = RoundedCornerShape(14.dp)
+                    ) { Text("Gallery", fontSize = 17.sp) }
+                }
+            }
+
             // Status
             Column(Modifier.padding(horizontal = 16.dp, vertical = 8.dp)) {
                 if (session.busy > 0) {
@@ -287,7 +311,7 @@ fun WordMarginApp() {
                     item {
                         Text(
                             if (settings.apiKey.isBlank()) "Add your Claude API key in Settings to start."
-                            else "Point the camera at a page and tap the white button. Hard words with Bengali meanings will appear here.",
+                            else "Tap Open camera, point it at a page and tap the white button. Or pick photos from Gallery. Hard words with Bengali meanings will appear here.",
                             color = Muted,
                             modifier = Modifier.padding(top = 12.dp)
                         )
