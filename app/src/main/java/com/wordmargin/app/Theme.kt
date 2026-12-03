@@ -9,7 +9,10 @@ val Accent = Color(0xFFFF8F78)
 val Ink = Color(0xFFECE6DA)
 val Muted = Color(0xFF9C968C)
 val Ground = Color(0xFF141416)
-val Card = Color(0xFF1D1E22)
+val Card = Color(0xFF1E1D21)
+val Gold = Color(0xFFF5C451)
+val BnInk = Color(0xFFF3BBA9)
+val Line = Color(0xFF34333A)
 
 private val Scheme = darkColorScheme(
     primary = Accent,
